@@ -238,14 +238,19 @@ jobs:
           VER="${{ needs.plan.outputs.version }}"
           if [ -d ./artifacts ]; then
             cd ./artifacts
-            # The artifact is a directory of files; zip it
-            ARTDIR=$(ls -d */ | head -1)
-            if [ -n "$ARTDIR" ]; then
-              OUTZIP="fritzing-${VER}-windows-x64-release.zip"
-              zip -r "$OUTZIP" "$ARTDIR"
-              gh release create "$VER" "$OUTZIP" --repo ${{ github.repository }} --title "Fritzing $VER" --notes "Auto-built from fritzing/fritzing-app $VER." 2>&1 || echo "release may exist"
+            ZIPS=""
+            for dir in */; do
+              if [ -d "$dir" ]; then
+                NAME=$(echo "$dir" | sed 's|/$||')
+                OUTZIP="${NAME}-release.zip"
+                zip -r "$OUTZIP" "$dir"
+                ZIPS="$ZIPS $OUTZIP"
+              fi
+            done
+            if [ -n "$ZIPS" ]; then
+              gh release create "$VER" $ZIPS --repo ${{ github.repository }} --title "Fritzing $VER" --notes "Auto-built from fritzing/fritzing-app $VER." 2>&1 || echo "release may exist"
             else
-              echo "No artifact directory found, skipping release"
+              echo "No artifact directories found, skipping release"
             fi
             cd ..
           else
