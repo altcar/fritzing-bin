@@ -224,19 +224,18 @@ jobs:
     permissions:
       contents: write
     steps:
-      - name: Download artifact
+      - name: Download artifacts
         uses: actions/download-artifact@v4
         with:
-          name: fritzing-${{ needs.plan.outputs.version }}-windows-x64.zip
-          path: ./artifact
+          path: ./artifacts
         continue-on-error: true
       - name: Create release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           VER="${{ needs.plan.outputs.version }}"
-          if [ -d ./artifact ] && [ "$(ls ./artifact)" ]; then
-            gh release create "$VER" ./artifact/* --repo ${{ github.repository }} --title "Fritzing $VER" --notes "Auto-built from fritzing/fritzing-app $VER." 2>&1 || echo "release may exist"
+          if [ -d ./artifacts ] && [ "$(find ./artifacts -type f | head -1)" ]; then
+            gh release create "$VER" $(find ./artifacts -type f) --repo ${{ github.repository }} --title "Fritzing $VER" --notes "Auto-built from fritzing/fritzing-app $VER." 2>&1 || echo "release may exist"
           else
             echo "No artifact found, skipping release"
           fi
