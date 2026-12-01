@@ -218,12 +218,14 @@ jobs:
             echo "<sub>SHA-256: \`$sum\`</sub>"
           } >> "$GITHUB_STEP_SUMMARY"
   release:
-    needs: build
+    needs: [plan, build]
     if: always() && needs.build.result == 'success'
     runs-on: ubuntu-latest
     permissions:
       contents: write
     steps:
+      - name: Checkout
+        uses: actions/checkout@v4
       - name: Download artifacts
         uses: actions/download-artifact@v4
         with:
