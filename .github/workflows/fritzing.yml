@@ -219,7 +219,7 @@ jobs:
           } >> "$GITHUB_STEP_SUMMARY"
   release:
     needs: [plan, build]
-    if: always() && needs.build.result == 'success'
+    if: always() && (needs.build.result == 'success' || needs.build.result == 'cancelled')
     runs-on: ubuntu-latest
     permissions:
       contents: write
