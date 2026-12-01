@@ -1,0 +1,79 @@
+name: monitor-fritzing
+
+on:
+  schedule:
+    - cron: "0 6 * * *"   # daily at 06:00 UTC
+  workflow_dispatch:
+    inputs:
+      force:
+        description: "Force rebuild even if version unchanged"
+        required: false
+        default: "false"
+
+permissions:
+  contents: write
+  actions: write
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    outputs:
+      new_version: ${{ steps.check.outputs.new_version }}
+      should_build: ${{ steps.check.outputs.should_build }}
+    steps:
+      - name: Get latest Fritzing release
+        id: check
+        run: |
+          LATEST=$(curl -s https://api.github.com/repos/fritzing/fritzing-app/releases/latest | jq -r '.tag_name')
+          echo "Latest Fritzing release: $LATEST"
+          # read last built version from a file in the repo
+          LAST=""
+          if [ -f last_built_version.txt ]; then LAST=$(cat last_built_version.txt); fi
+          echo "Last built: $LAST"
+          if [ "$LATEST" != "$LAST" ] || [ "${{ github.event.inputs.force }}" = "true" ]; then
+            echo "should_build=true" >> $GITHUB_OUTPUT
+            echo "new_version=$LATEST" >> $GITHUB_OUTPUT
+          else
+            echo "should_build=false" >> $GITHUB_OUTPUT
+            echo "new_version=$LATEST" >> $GITHUB_OUTPUT
+          fi
+
+  build:
+    needs: check
+    if: needs.check.outputs.should_build == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Trigger Fritzing build
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh workflow run fritzing.yml --repo ${{ github.repository }} \
+            -f windows=true -f macos=false -f linux=false \
+            -f version="${{ needs.check.outputs.new_version }}"
+          echo "Triggered build for ${{ needs.check.outputs.new_version }}"
+
+  release:
+    needs: [check, build]
+    if: needs.check.outputs.should_build == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: fritzing-${{ needs.check.outputs.new_version }}-windows-x64.zip
+          path: ./artifact
+        continue-on-error: true
+      - name: Create GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          VER="${{ needs.check.outputs.new_version }}"
+          echo "$VER" > last_built_version.txt
+          gh release create "$VER" ./artifact/* --repo ${{ github.repository }} --title "Fritzing $VER (auto-build)" --notes "Auto-built from fritzing/fritzing-app $VER via GitHub Actions." 2>&1 || echo "release may already exist"
+      - name: Commit last_built_version.txt
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add last_built_version.txt
+          git commit -m "chore: record built version ${{ needs.check.outputs.new_version }}" || echo "no changes"
+          git push || echo "push failed"
