@@ -241,8 +241,9 @@ jobs:
             # The artifact is a directory of files; zip it
             ARTDIR=$(ls -d */ | head -1)
             if [ -n "$ARTDIR" ]; then
-              zip -r "fritzing-${VER}-windows-x64.zip" "$ARTDIR"
-              gh release create "$VER" "fritzing-${VER}-windows-x64.zip" --repo ${{ github.repository }} --title "Fritzing $VER" --notes "Auto-built from fritzing/fritzing-app $VER." 2>&1 || echo "release may exist"
+              OUTZIP="fritzing-${VER}-windows-x64-release.zip"
+              zip -r "$OUTZIP" "$ARTDIR"
+              gh release create "$VER" "$OUTZIP" --repo ${{ github.repository }} --title "Fritzing $VER" --notes "Auto-built from fritzing/fritzing-app $VER." 2>&1 || echo "release may exist"
             else
               echo "No artifact directory found, skipping release"
             fi
