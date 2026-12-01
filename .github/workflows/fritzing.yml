@@ -241,12 +241,13 @@ jobs:
             # Create or update the release
             gh release view "$VER" --repo ${{ github.repository }} >/dev/null 2>&1 || \
               gh release create "$VER" --repo ${{ github.repository }} --title "Fritzing $VER" --notes "Auto-built from fritzing/fritzing-app $VER." 2>&1 || true
-            for dir in */; do
-              if [ -d "$dir" ]; then
-                NAME=$(echo "$dir" | sed 's|/$||')
-                OUTZIP="${NAME}-release.zip"
-                zip -r "$OUTZIP" "$dir"
+            for item in *; do
+              if [ -d "$item" ]; then
+                OUTZIP="${item}-release.zip"
+                zip -r "$OUTZIP" "$item"
                 gh release upload "$VER" "$OUTZIP" --repo ${{ github.repository }} --clobber 2>&1 || echo "upload failed for $OUTZIP"
+              elif [ -f "$item" ]; then
+                gh release upload "$VER" "$item" --repo ${{ github.repository }} --clobber 2>&1 || echo "upload failed for $item"
               fi
             done
             cd ..
