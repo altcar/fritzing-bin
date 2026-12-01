@@ -247,6 +247,6 @@ jobs:
           echo "$VER" > last_built_version.txt
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
-          git add last_built_version.txt
+          git add -f last_built_version.txt
           git commit -m "chore: record built version $VER" || echo "no changes"
           git push || echo "push failed"
