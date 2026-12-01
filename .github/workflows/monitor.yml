@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
     inputs:
       force:
-        description: "Force rebuild even if version unchanged"
+        description: "Force rebuild even if no new commit"
         required: false
         default: "false"
 
@@ -18,27 +18,35 @@ jobs:
   check:
     runs-on: ubuntu-latest
     outputs:
+      new_sha: ${{ steps.check.outputs.new_sha }}
       new_version: ${{ steps.check.outputs.new_version }}
       should_build: ${{ steps.check.outputs.should_build }}
     steps:
-      - name: Get latest Fritzing source version
+      - name: Check for new commits in fritzing-app
         id: check
         run: |
+          # Get latest commit SHA on develop branch
+          NEW_SHA=$(curl -s https://api.github.com/repos/fritzing/fritzing-app/commits/develop | jq -r '.sha')
+          echo "Latest commit SHA: $NEW_SHA"
+          # Get version from source
           curl -s https://raw.githubusercontent.com/fritzing/fritzing-app/develop/src/version/version.cpp -o version.cpp
           MAJOR=$(grep 'm_majorVersion(' version.cpp | head -1 | sed 's/.*("\([^"]*\)").*/\1/')
           MINOR=$(grep 'm_minorVersion(' version.cpp | head -1 | sed 's/.*("\([^"]*\)").*/\1/')
           SUB=$(grep 'm_minorSubVersion(' version.cpp | head -1 | sed 's/.*("\([^"]*\)").*/\1/')
-          LATEST="${MAJOR}.${MINOR}.${SUB}"
-          echo "Latest Fritzing source version: $LATEST"
-          LAST=""
-          if [ -f last_built_version.txt ]; then LAST=$(cat last_built_version.txt); fi
-          echo "Last built: $LAST"
-          if [ "$LATEST" != "$LAST" ] || [ "${{ github.event.inputs.force }}" = "true" ]; then
+          NEW_VERSION="${MAJOR}.${MINOR}.${SUB}"
+          echo "Latest version: $NEW_VERSION"
+          # Read last built SHA
+          LAST_SHA=""
+          if [ -f last_built_sha.txt ]; then LAST_SHA=$(cat last_built_sha.txt); fi
+          echo "Last built SHA: $LAST_SHA"
+          if [ "$NEW_SHA" != "$LAST_SHA" ] || [ "${{ github.event.inputs.force }}" = "true" ]; then
             echo "should_build=true" >> $GITHUB_OUTPUT
-            echo "new_version=$LATEST" >> $GITHUB_OUTPUT
+            echo "new_sha=$NEW_SHA" >> $GITHUB_OUTPUT
+            echo "new_version=$NEW_VERSION" >> $GITHUB_OUTPUT
           else
             echo "should_build=false" >> $GITHUB_OUTPUT
-            echo "new_version=$LATEST" >> $GITHUB_OUTPUT
+            echo "new_sha=$NEW_SHA" >> $GITHUB_OUTPUT
+            echo "new_version=$NEW_VERSION" >> $GITHUB_OUTPUT
           fi
 
   build:
@@ -46,11 +54,28 @@ jobs:
     if: needs.check.outputs.should_build == 'true'
     runs-on: ubuntu-latest
     steps:
-      - name: Trigger Fritzing build
+      - name: Trigger Fritzing build (all platforms)
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           gh workflow run fritzing.yml --repo ${{ github.repository }} \
-            -f windows=true -f macos=false -f linux=false \
+            -f windows=true -f macos=true -f linux=true \
             -f version="${{ needs.check.outputs.new_version }}"
-          echo "Triggered build for ${{ needs.check.outputs.new_version }}"
+          echo "Triggered build for ${{ needs.check.outputs.new_version }} (${{ needs.check.outputs.new_sha }})"
+
+  record:
+    needs: check
+    if: needs.check.outputs.should_build == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Record built SHA and version
+        run: |
+          echo "${{ needs.check.outputs.new_sha }}" > last_built_sha.txt
+          echo "${{ needs.check.outputs.new_version }}" > last_built_version.txt
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add -f last_built_sha.txt last_built_version.txt
+          git commit -m "chore: record built ${{ needs.check.outputs.new_version }} (${{ needs.check.outputs.new_sha }})" || echo "no changes"
+          git push || echo "push failed"
