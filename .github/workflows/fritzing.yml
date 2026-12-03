@@ -226,10 +226,23 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
-      - name: Download artifacts
+      - name: Download Windows artifact
         uses: actions/download-artifact@v4
         with:
-          path: ./artifacts
+          name: fritzing-${{ needs.plan.outputs.version }}-windows-x64.zip
+          path: ./artifacts/windows
+        continue-on-error: true
+      - name: Download macOS artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: fritzing-${{ needs.plan.outputs.version }}-macos.zip
+          path: ./artifacts/macos
+        continue-on-error: true
+      - name: Download Linux artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: fritzing-${{ needs.plan.outputs.version }}-linux-x64.AppImage
+          path: ./artifacts/linux
         continue-on-error: true
       - name: Create release
         env:
