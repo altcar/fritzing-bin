@@ -244,6 +244,14 @@ jobs:
           name: fritzing-${{ needs.plan.outputs.version }}-linux-x64.AppImage
           path: ./artifacts/linux
         continue-on-error: true
+        # Retry on failure
+      - name: Retry Linux artifact download
+        if: ${{ !hashFiles('./artifacts/linux/*') }}
+        uses: actions/download-artifact@v4
+        with:
+          name: fritzing-${{ needs.plan.outputs.version }}-linux-x64.AppImage
+          path: ./artifacts/linux
+        continue-on-error: true
       - name: Create release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
